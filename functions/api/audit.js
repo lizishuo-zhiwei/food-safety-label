@@ -1,0 +1,2 @@
+import {json,current} from './_auth.js';
+export async function onRequestGet({request,env}){const u=await current(request,env);if(!u)return json({error:'请先登录'},401);if(!['owner','viewer'].includes(u.role))return json({error:'无权查看审核档案'},403);const {results=[]}=await env.DB.prepare('SELECT action,entity_type,entity_id,details_json,created_at FROM audit_events WHERE organization_id=? ORDER BY created_at DESC LIMIT 100').bind(u.organization_id).all();return json({events:results})}

@@ -1,0 +1,2 @@
+import {json,current} from './_auth.js';
+export async function onRequestGet({request,env}){const u=await current(request,env);if(!u)return json({error:'请先登录'},401);const {results=[]}=await env.DB.prepare('SELECT u.email,m.role,u.status,m.created_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? ORDER BY m.created_at').bind(u.organization_id).all();return json({members:results})}

@@ -1,0 +1,2 @@
+import {json,sha} from './_auth.js';
+export async function onRequestPost({request,env}){const token=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)fs_session=([^;]+)/)?.[1];if(token)await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha(token)).run();return new Response(JSON.stringify({ok:true}),{headers:{'content-type':'application/json','cache-control':'no-store','set-cookie':'fs_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'}})}
