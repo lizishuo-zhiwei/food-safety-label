@@ -36,14 +36,13 @@ export async function onRequestPost({ request, env }) {
 
   const id = uid();
   await env.DB.prepare(
-    'INSERT INTO inspections(id,organization_id,batch_id,sample_code,sampled_at,sampled_by,lab_name,report_number,result,notes,publicly_visible) VALUES(?,?,?,?,?,?,?,?,?,?,?)'
+    'INSERT INTO inspections(id,organization_id,batch_id,sample_code,sampled_at,lab_name,report_number,result,notes,publicly_visible) VALUES(?,?,?,?,?,?,?,?,?,?)'
   ).bind(
     id,
     user.organization_id,
     data.batch_id,
     data.sample_code,
     data.sampled_at,
-    user.id,
     data.lab_name || null,
     data.report_number || null,
     data.result,
