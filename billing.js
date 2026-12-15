@@ -5,6 +5,29 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({
 const monthlyPrices = { basic: 199, team: 399 };
 const planNames = { basic: '基础版', team: '团队版' };
 
+const planDescriptions = {
+  basic: '适合小型团队，侧重批次管理、质检档案和溯源二维码。',
+  team: '面向多人协作，计划增加成员名额、批量导出和报告附件。'
+};
+
+export function renderBilling(card, user) {
+  if (user?.role !== 'owner') return;
+  card.innerHTML = `
+    <div class="card-head">
+      <div><div class="card-title">套餐与续费</div><div class="card-sub">当前使用体验版</div></div>
+      <button class="button" type="button">申请开通 / 续费</button>
+    </div>
+    <div class="billing-plans">${Object.keys(planNames).map(key => `
+      <div class="billing-plan">
+        <div class="billing-plan-name">${planNames[key]}</div>
+        <div class="billing-plan-price">¥${monthlyPrices[key]} / 月</div>
+        <div class="billing-plan-note">${planDescriptions[key]}</div>
+      </div>`).join('')}
+    </div>
+    <div class="billing-disclaimer">以上为参考方案。目前两档可用功能相同，申请不会改变权限或产生费用。</div>`;
+  card.querySelector('button').onclick = () => openBilling(user);
+}
+
 export function openBilling(user) {
   if (user?.role !== 'owner') {
     alert('只有企业管理员可以申请套餐开通或续费。');
@@ -24,8 +47,9 @@ export function openBilling(user) {
           <div class="field">
             <label for="billing-plan">套餐</label>
             <select name="plan" id="billing-plan">
-              <option value="basic">基础版 · 199 元/月（方案参考价）</option>
-              <option value="team">团队版 · 399 元/月（方案参考价）</option>
+              ${Object.keys(planNames).map(key =>
+                `<option value="${key}">${planNames[key]} · ${monthlyPrices[key]} 元/月（参考价）</option>`
+              ).join('')}
             </select>
           </div>
           <div class="field">
@@ -46,8 +70,8 @@ export function openBilling(user) {
             <input value="${escapeHtml(user.email)}" readonly>
           </div>
         </div>
-        <div class="billing-total"><span>参考金额（不含折扣）</span><strong id="billing-total">¥199</strong></div>
-        <div class="billing-notice">价格为课程方案参考价，正式上线前需确认。生成申请单后请通过双方约定的联系方式发送给项目负责人；此操作不会创建订单或触发扣款。</div>
+        <div class="billing-total"><span>参考金额（不含折扣）</span><strong id="billing-total" aria-live="polite"></strong></div>
+        <div class="billing-notice">价格为课程方案参考价，正式上线前需确认。复制后请自行发给项目负责人确认。申请单仅保存在本机剪贴板，不会提交订单或扣款。</div>
         <div class="form-actions">
           <button type="button" class="button secondary" id="billing-cancel">取消</button>
           <button class="button" type="submit">复制套餐申请单</button>
@@ -63,6 +87,7 @@ export function openBilling(user) {
   const updateTotal = () => {
     total.textContent = `¥${monthlyPrices[plan.value] * Number(months.value)}`;
   };
+  updateTotal();
   plan.addEventListener('change', updateTotal);
   months.addEventListener('change', updateTotal);
   const close = () => overlay.remove();
@@ -76,9 +101,10 @@ export function openBilling(user) {
     event.preventDefault();
     const price = monthlyPrices[plan.value];
     const duration = Number(months.value);
+    if (!Object.hasOwn(monthlyPrices, plan.value) || ![1, 3, 6, 12].includes(duration)) return;
     const request = [
       '菜签通套餐开通/续费申请',
-      `企业：${user.organization}`,
+      `企业　${String(user.organization).replace(/[\r\n]+/g, ' ')}`,
       `管理员邮箱：${user.email}`,
       `套餐：${planNames[plan.value]}`,
       `时长：${duration} 个月`,
@@ -101,9 +127,9 @@ export function openBilling(user) {
         if (!copied) throw new Error('clipboard unavailable');
       }
       close();
-      alert('套餐申请单已复制。请发给项目负责人确认价格和付款方式；目前没有发生扣款。');
+      alert('申请单已复制，请发给项目负责人确认。未扣款。');
     } catch {
-      alert('复制失败，请检查浏览器剪贴板权限后重试。');
+      prompt('请手动复制申请单并交给项目负责人', request);
     }
   };
 }

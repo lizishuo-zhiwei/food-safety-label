@@ -1,2 +1,16 @@
-import {json,uid,current} from '../../_auth.js';
-export async function onRequestPost({request,env,params}){const u=await current(request,env);if(!u)return json({error:'请先登录'},401);if(!['owner','operator'].includes(u.role))return json({error:'当前角色没有提交权限'},403);const b=await env.DB.prepare('SELECT id,status FROM batches WHERE id=? AND organization_id=?').bind(params.id,u.organization_id).first();if(!b)return json({error:'批次不存在'},404);if(!['draft','rejected'].includes(b.status))return json({error:'当前批次状态不能提交'},409);await env.DB.prepare("UPDATE batches SET status='submitted',updated_at=CURRENT_TIMESTAMP WHERE id=? AND organization_id=?").bind(b.id,u.organization_id).run();await env.DB.prepare('INSERT INTO audit_events(id,organization_id,actor_user_id,action,entity_type,entity_id) VALUES(?,?,?,\'submit\',\'batch\',?)').bind(uid(),u.organization_id,u.id,b.id).run();return json({ok:true})}
+import { json } from '../../_auth.js';
+import { authorize, commitChange, batchConflict } from '../../_records.js';
+
+export async function onRequestPost({ request, env, params }) {
+  const { user, error } = await authorize(request, env, 'owner', 'operator');
+  if (error) return error;
+
+  const update = env.DB.prepare(
+    "UPDATE batches SET status='submitted',public_token=NULL,updated_at=CURRENT_TIMESTAMP " +
+    "WHERE id=? AND organization_id=? AND status IN ('draft','rejected')"
+  ).bind(params.id, user.organization_id);
+  if (!await commitChange(env.DB, update, user, 'submit', 'batch', params.id)) {
+    return batchConflict(env.DB, user, params.id, '批次状态已变化，请刷新后查看');
+  }
+  return json({ ok: true });
+}

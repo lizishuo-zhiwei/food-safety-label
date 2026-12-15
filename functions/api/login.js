@@ -1,2 +1,20 @@
-import {json,passwordHash,cookie,body,createSession} from './_auth.js';
-export async function onRequestPost({request,env}){const d=await body(request);if(!d||typeof d.email!=='string'||typeof d.password!=='string')return json({error:'请填写邮箱和密码'},400);const row=await env.DB.prepare('SELECT u.id,u.email,u.password_hash,u.status,m.role,o.name AS organization FROM users u JOIN memberships m ON m.user_id=u.id JOIN organizations o ON o.id=m.organization_id WHERE u.email=? COLLATE NOCASE').bind(d.email.trim()).first();if(!row||row.status!=='active')return json({error:'邮箱或密码不正确'},401);const [salt,hash]=row.password_hash.split(':');if(await passwordHash(d.password,salt)!==hash)return json({error:'邮箱或密码不正确'},401);const token=await createSession(row.id,env);return new Response(JSON.stringify({user:{email:row.email,organization:row.organization,role:row.role}}),{headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','set-cookie':cookie(token,604800)}})}
+import { json, passwordHash, body, createSession, signedIn } from './_auth.js';
+
+export async function onRequestPost({ request, env }) {
+  const d = await body(request);
+  if (typeof d?.email !== 'string' || d.email.length > 254 ||
+      typeof d.password !== 'string' || !d.password || d.password.length > 128) {
+    return json({ error: '请填写邮箱和密码' }, 400);
+  }
+  const row = await env.DB.prepare(
+    "SELECT u.id,u.email,u.password_hash,m.role,o.name AS organization " +
+    "FROM users u JOIN memberships m ON m.user_id=u.id JOIN organizations o ON o.id=m.organization_id " +
+    "WHERE u.email=? COLLATE NOCASE AND u.status='active' AND o.status='active'"
+  ).bind(d.email.trim()).first();
+  const [salt, hash] = (row?.password_hash || '').split(':');
+  if (!hash || await passwordHash(d.password, salt) !== hash) {
+    return json({ error: '邮箱或密码不正确，或账号不可用' }, 401);
+  }
+  const token = await createSession(row.id, env);
+  return signedIn({ id: row.id, email: row.email, organization: row.organization, role: row.role }, token);
+}
