@@ -14,7 +14,7 @@ function clearAccount() {
   page = 'home';
   authMode = 'login';
   batches = []; checks = []; members = []; invitations = []; events = [];
-  document.querySelectorAll('.modal-backdrop, .toast').forEach(el => el.remove());
+  document.querySelectorAll('.modal-backdrop, .toast, .account-dialog').forEach(el => el.remove());
   app.replaceChildren();
 }
 
@@ -213,7 +213,9 @@ function reviewBatch(batch) {
 function settings() {
   const owner = user.role === 'owner';
   const profile = `<section class="card"><div class="card-title">${esc(user.organization)}</div>
-    <div class="card-sub">${esc(user.email)} · ${esc(roles[user.role])}</div></section>`;
+    <div class="card-sub">${esc(user.email)} · ${esc(roles[user.role])}</div>
+    ${owner ? `<div class="card-sub">账号 ID　<code>${esc(user.id)}</code>
+      <button type="button" class="text-link" data-act="copy-id">复制</button></div>` : ''}</section>`;
   if (!owner) return heading('企业资料', '当前账号与所属企业') + profile;
   const actionName = { create:'新建批次', submit:'提交送检', inspect:'登记质检', finalize:'补录结果',
     disable:'停用成员', enable:'恢复成员',
@@ -249,6 +251,9 @@ function settings() {
 }
 
 function content() {
+  if (page === 'platform' && user.platform_admin) {
+    return '<section class="platform" id="platform-panel"><div class="empty">正在读取平台资料…</div></section>';
+  }
   const pub = batches.filter(b => b.status === 'published').length;
   const submitted = batches.filter(b => b.status === 'submitted');
   const pending = submitted.length;
@@ -274,11 +279,15 @@ function content() {
 
 function render() {
   if (!user) return login();
-  app.innerHTML=`<div class="shell"><header class="app-topbar"><div class="app-top-inner"><b class="app-brand">菜签通 · 企业平台</b><div class="app-account"><div><strong>${esc(user.organization)}</strong><small>${esc(user.email)} · ${esc(roles[user.role])}</small></div><button class="app-logout" id="logout">退出登录</button></div></div></header><nav class="app-nav"><div class="app-nav-inner">${nav.map(([n,k,i])=>`<button class="app-nav-item ${page===k?'active':''}" data-page="${k}"><span>${i}</span>${n}</button>`).join('')}</div></nav><main class="main"><div class="content">${content()}</div></main></div>`;
+  const menu = user.platform_admin ? [...nav, ['平台管理','platform','▦']] : nav;
+  app.innerHTML=`<div class="shell"><header class="app-topbar"><div class="app-top-inner"><b class="app-brand">菜签通 · 企业平台</b><div class="app-account"><div><strong>${esc(user.organization)}</strong><small>${esc(user.email)} · ${esc(roles[user.role])}</small></div><button class="app-logout" id="logout">退出登录</button></div></div></header><nav class="app-nav"><div class="app-nav-inner">${menu.map(([n,k,i])=>`<button class="app-nav-item ${page===k?'active':''}" data-page="${k}"><span>${i}</span>${n}</button>`).join('')}</div></nav><main class="main"><div class="content">${content()}</div></main></div>`;
   document.querySelectorAll('[data-page]').forEach(button => button.onclick = () => {
+    requestVersion++;
     page = button.dataset.page;
-    render();
-    if (['review', 'quality', 'batches', 'settings'].includes(page)) refresh();
+    if (['review', 'quality', 'batches', 'settings'].includes(page)) {
+      document.querySelector('.content').innerHTML = '<div class="empty">正在读取企业资料…</div>';
+      refresh();
+    } else render();
   });
   document.querySelector('#logout').onclick = async event => {
     const button = event.currentTarget;
@@ -303,16 +312,28 @@ function render() {
       button.disabled = false;
     }
   });
+  const panel = document.querySelector('#platform-panel');
+  if (panel && user.platform_admin) {
+    const account = user;
+    import('./platform.js').then(module => {
+      if (panel.isConnected && account === user) return module.renderPlatform(panel, api, notify);
+    }).catch(() => { panel.textContent = '平台管理暂时无法加载，请刷新重试。'; });
+  }
   const card = document.querySelector('#billing-card');
   if (card && user.role === 'owner') {
     const account = user;
     import('./billing.js').then(module => {
-      if (card.isConnected && account === user) module.renderBilling(card, user);
+      if (card.isConnected && account === user) return module.renderBilling(card, user, api, notify);
     }).catch(() => { card.textContent = '套餐信息暂时无法加载，请稍后刷新。'; });
   }
 }
 
 async function act(action, id) {
+  if (action === 'copy-id') {
+    try { await navigator.clipboard.writeText(user.id); notify('账号 ID 已复制'); }
+    catch { prompt('请复制账号 ID', user.id); }
+    return;
+  }
   if (action === 'refresh') return refresh();
   if (action === 'new-batch') return form(false);
   if (action === 'new-check') return form(true);

@@ -2,7 +2,7 @@
 import { copyFile, mkdir } from 'node:fs/promises';
 
 const dist = new URL('./dist/', import.meta.url);
-const files = ['index.html', 'styles.css', 'src.js', 'billing.js', 'qrcode.js',
+const files = ['index.html', 'styles.css', 'src.js', 'billing.js', 'platform.js', 'qrcode.js',
   'QRCODE-LICENSE.txt', '_headers', '_redirects'];
 await mkdir(dist, { recursive: true });
 for (const file of files) {

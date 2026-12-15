@@ -1,4 +1,5 @@
 import { json, passwordHash, body, createSession, signedIn } from './_auth.js';
+import { isPlatformAdmin } from './_platform.js';
 
 export async function onRequestPost({ request, env }) {
   const d = await body(request);
@@ -16,5 +17,6 @@ export async function onRequestPost({ request, env }) {
     return json({ error: '邮箱或密码不正确，或账号不可用' }, 401);
   }
   const token = await createSession(row.id, env);
-  return signedIn({ id: row.id, email: row.email, organization: row.organization, role: row.role }, token);
+  return signedIn({ id: row.id, email: row.email, organization: row.organization, role: row.role,
+    platform_admin: await isPlatformAdmin(env.DB, row) }, token);
 }

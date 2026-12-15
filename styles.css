@@ -126,3 +126,65 @@ td{font-size:14px;padding:16px 10px}
 button:disabled{cursor:wait;opacity:.65}
 @media(max-width:600px){.public-fields{grid-template-columns:1fr}.modal-backdrop{padding:10px}.modal{padding:18px;max-height:92vh}.review-dialog h2{font-size:21px}}
 @media(max-width:700px){.billing-plans{grid-template-columns:1fr}.billing-modal .form-grid{grid-template-columns:1fr}}
+
+/* 企业订单与平台运营 */
+.account-dialog{width:min(540px,calc(100% - 28px));max-height:90vh;overflow:auto;border:0;border-radius:18px;padding:28px;box-shadow:0 20px 80px #08241638;color:var(--ink);overflow-wrap:anywhere}
+.account-dialog::backdrop{background:#10241f77}
+.account-dialog h2{font-size:23px;margin:0 0 12px}
+.account-dialog p{line-height:1.7;font-size:14px;margin:10px 0 15px;color:#52645b}
+.account-dialog .field{font-size:14px;font-weight:600;margin-top:14px}
+.account-dialog .field :is(input,textarea,select){min-width:0;font-weight:400;font-size:15px}
+.account-dialog .field[hidden],.platform [hidden]{display:none}
+.account-dialog .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.account-dialog .form-actions{margin-top:22px}
+.account-dialog .review-warning,.ops-danger,.dialog-error{color:#a33628}
+.dialog-error:not(:empty){font-size:14px;line-height:1.6;margin-top:14px}
+.danger-action{background:#a33628}
+.danger-action:hover{background:#86261a}
+.bill-history,.bill-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bill-history{margin-top:22px}
+.bill-row{border-top:1px solid var(--line);padding:14px 0;font-size:14px}
+.bill-row .badge{flex-shrink:0;font-size:12px}
+.bill-row code,.platform code{font-size:12px;overflow-wrap:anywhere}
+.platform .ops-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.3fr);gap:14px;margin-bottom:22px}
+.ops-totals>*{text-align:left;background:white;padding:20px;border:1px solid #dae4da;border-radius:14px;color:var(--ink);overflow-wrap:anywhere}
+.ops-totals button:hover{border-color:#5a8b6a}
+.ops-totals button:last-child{background:#204836;color:white;border-color:#204836}
+.ops-totals span{font-size:14px;opacity:.86}
+.ops-totals strong{display:block;font-size:clamp(24px,2.3vw,35px);margin-top:10px;font-variant-numeric:tabular-nums}
+.ops-totals button:last-child strong{font-size:clamp(21px,2vw,30px)}
+.ops-bar,.ops-bar nav,.ops-bar form,.ops-actions,.ops-pages{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.ops-bar{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:18px}
+.ops-bar nav{gap:2px}
+.ops-bar nav button{border:0;border-radius:8px;font-size:15px;color:#536759;background:none;padding:11px 16px}
+.ops-bar nav button[aria-pressed=true]{background:#e8f1e7;color:#1a543b;font-weight:700}
+.ops-bar form input,.ops-bar form select{background:#fff;min-width:0;border:1px solid #d6e0d7;border-radius:9px;padding:11px 12px;font-size:14px;color:var(--ink)}
+.ops-bar form input{width:min(275px,100%)}
+.ops-bar .button,.ops-pages .button{padding:11px 16px;font-size:14px}
+.ops-list{padding:22px 24px}
+.ops-list table{min-width:870px;white-space:normal}
+.ops-list td,.ops-list th{text-align:left;max-width:270px;overflow-wrap:anywhere;line-height:1.6}
+.ops-list tr:last-child td{border-bottom:0}
+.ops-list th{color:#5c7166}
+.ops-list .badge,.ops-list .text-link{white-space:nowrap;font-size:13px}
+.ops-list tbody tr:hover{background:#f8faf7}
+.ops-muted{font-size:13px;color:#627569;line-height:1.6;margin-top:3px}
+.ops-due,.ops-due .ops-muted{color:#99570f}
+.ops-pages{padding-top:15px;border-top:1px solid var(--line);justify-content:flex-end;font-size:13px;color:#58695d}
+.ops-pages span{margin-right:auto}
+.ops-pages button:disabled{cursor:default;opacity:.5}
+@media(max-width:960px){
+ .platform .ops-totals{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .ops-totals>*{padding:15px}
+ .ops-totals button:last-child{grid-column:span 2}
+ .ops-bar form{width:100%}
+ .ops-bar form input{flex:1}
+}
+@media(max-width:600px){
+ .platform .ops-list{padding:14px}
+ .ops-bar nav button{font-size:14px;padding:10px}
+ .ops-bar form select{width:100%}
+ .ops-pages .button{padding:9px}
+ .account-dialog{padding:20px}
+ .account-dialog .form-grid{grid-template-columns:1fr;gap:0}
+}

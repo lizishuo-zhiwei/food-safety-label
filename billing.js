@@ -1,135 +1,150 @@
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[c]));
+export const plans = { trial: '体验版', basic: '基础版', team: '团队版' };
+export const statuses = { pending: '待核款', paid: '已核款', rejected: '已退回', cancelled: '已取消' };
+export const money = fen => '¥' + (fen / 100).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+export function time(value, dateOnly = false) {
+  if (!value) return '—';
+  const d = new Date(Date.parse(value) + 8 * 3600000);
+  return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, dateOnly ? 10 : 16).replace('T', ' ') : '—';
+}
+export function orderBadge(status) {
+  const color = { pending: 'amber', paid: 'green', rejected: 'red' }[status] || 'gray';
+  return `<span class="badge ${color}">${esc(statuses[status])}</span>`;
+}
 
-const monthlyPrices = { basic: 199, team: 399 };
-const planNames = { basic: '基础版', team: '团队版' };
+export function openDialog(title, html, submitLabel, submit, danger = false) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'account-dialog';
+  dialog.setAttribute('aria-label', title);
+  dialog.innerHTML = `<form>
+    <h2>${esc(title)}</h2>${html}
+    <div class="dialog-error" role="alert"></div>
+    <div class="form-actions">
+      <button type="button" class="button secondary" data-back>返回</button>
+      <button class="button ${danger ? 'danger-action' : ''}" type="submit">${esc(submitLabel)}</button>
+    </div></form>`;
+  document.body.appendChild(dialog);
+  const form = dialog.querySelector('form');
+  const error = dialog.querySelector('[role="alert"]');
+  let busy = false;
+  dialog.oncancel = e => { if (busy) e.preventDefault(); };
+  dialog.onclose = () => dialog.remove();
+  dialog.querySelector('[data-back]').onclick = () => dialog.close();
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    error.textContent = '';
+    const data = Object.fromEntries(new FormData(form));
+    const enabled = form.querySelectorAll('button:enabled,input:enabled,select:enabled,textarea:enabled');
+    enabled.forEach(el => el.disabled = true);
+    try {
+      await submit(data);
+      dialog.close();
+    } catch (err) {
+      error.textContent = err.message;
+      enabled.forEach(el => el.disabled = false);
+    } finally {
+      busy = false;
+    }
+  };
+  dialog.showModal();
+  return form;
+}
 
-const planDescriptions = {
-  basic: '适合小型团队，侧重批次管理、质检档案和溯源二维码。',
+const descriptions = {
+  basic: '适合小型团队，侧重批次管理、质检和溯源二维码。',
   team: '面向多人协作，计划增加成员名额、批量导出和报告附件。'
 };
 
-export function renderBilling(card, user) {
-  if (user?.role !== 'owner') return;
-  card.innerHTML = `
-    <div class="card-head">
-      <div><div class="card-title">套餐与续费</div><div class="card-sub">当前使用体验版</div></div>
-      <button class="button" type="button">申请开通 / 续费</button>
+function requestDialog(account, state, send) {
+  const choices = state.catalog.filter(item => state.active_plan === 'trial' || item.id === state.active_plan);
+  const form = openDialog('申请开通或续费', `
+    <p>${esc(account.organization)} · ${esc(account.email)}</p>
+    <div class="form-grid">
+      <label class="field">套餐<select name="plan">${choices.map(p =>
+        `<option value="${esc(p.id)}">${esc(p.name)} · ${money(p.unit_fen)}/月</option>`).join('')}</select></label>
+      <label class="field">申请时长<select name="months">${state.durations.map(m =>
+        `<option value="${m}">${m} 个月</option>`).join('')}</select></label>
     </div>
-    <div class="billing-plans">${Object.keys(planNames).map(key => `
-      <div class="billing-plan">
-        <div class="billing-plan-name">${planNames[key]}</div>
-        <div class="billing-plan-price">¥${monthlyPrices[key]} / 月</div>
-        <div class="billing-plan-note">${planDescriptions[key]}</div>
-      </div>`).join('')}
-    </div>
-    <div class="billing-disclaimer">以上为参考方案。目前两档可用功能相同，申请不会改变权限或产生费用。</div>`;
-  card.querySelector('button').onclick = () => openBilling(user);
+    <div class="billing-total"><span>申请金额</span><strong aria-live="polite"></strong></div>
+    <p>提交后由平台管理员核对线下收款，本站不会自动扣款。有效期内仅支持同档续费，续期从原到期时间起算。</p>
+    <button type="button" class="text-link" data-copy>复制申请单</button>`,
+    '提交申请', async ({ plan, months }) => {
+      await send({ action: 'request', plan, months: Number(months), expected_fen: price(),
+        revision: state.subscription?.revision || '' }, '已提交申请，可在订单记录中查看进度');
+    });
+  const selected = () => choices.find(p => p.id === form.elements.plan.value);
+  const price = () => selected().unit_fen * Number(form.elements.months.value);
+  const update = () => { form.querySelector('strong').textContent = money(price()); };
+  form.onchange = update;
+  update();
+  form.querySelector('[data-copy]').onclick = async e => {
+    const button = e.currentTarget;
+    const text = ['菜签通套餐申请', String(account.organization).replace(/[\n\r]+/g, ' '),
+      account.email, selected().name + ' · ' + form.elements.months.value + ' 个月', money(price()),
+      '申请单仅供沟通，收款情况请以实际流水为准。'].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = '已复制，仍需提交申请';
+    } catch { prompt('请手动复制申请单', text); }
+  };
 }
 
-export function openBilling(user) {
-  if (user?.role !== 'owner') {
-    alert('只有企业管理员可以申请套餐开通或续费。');
-    return;
-  }
-
-  document.querySelector('#billing-overlay')?.remove();
-  document.body.insertAdjacentHTML('beforeend', `
-    <div class="modal-backdrop" id="billing-overlay">
-      <form class="modal billing-modal" id="billing-form">
-        <div class="billing-modal-head">
-          <div><div class="eyebrow">SUBSCRIPTION</div><h2>套餐开通 / 续费</h2></div>
-          <button class="billing-close" type="button" aria-label="关闭" id="billing-close">×</button>
-        </div>
-        <p>选择套餐并生成申请单。当前为课程项目原型，在线支付尚未接入，不会扣款。</p>
-        <div class="form-grid">
-          <div class="field">
-            <label for="billing-plan">套餐</label>
-            <select name="plan" id="billing-plan">
-              ${Object.keys(planNames).map(key =>
-                `<option value="${key}">${planNames[key]} · ${monthlyPrices[key]} 元/月（参考价）</option>`
-              ).join('')}
-            </select>
-          </div>
-          <div class="field">
-            <label for="billing-months">申请时长</label>
-            <select name="months" id="billing-months">
-              <option value="1">1 个月</option>
-              <option value="3">3 个月</option>
-              <option value="6">6 个月</option>
-              <option value="12">12 个月</option>
-            </select>
-          </div>
-          <div class="field full">
-            <label>申请企业</label>
-            <input value="${escapeHtml(user.organization)}" readonly>
-          </div>
-          <div class="field full">
-            <label>联系邮箱</label>
-            <input value="${escapeHtml(user.email)}" readonly>
-          </div>
-        </div>
-        <div class="billing-total"><span>参考金额（不含折扣）</span><strong id="billing-total" aria-live="polite"></strong></div>
-        <div class="billing-notice">价格为课程方案参考价，正式上线前需确认。复制后请自行发给项目负责人确认。申请单仅保存在本机剪贴板，不会提交订单或扣款。</div>
-        <div class="form-actions">
-          <button type="button" class="button secondary" id="billing-cancel">取消</button>
-          <button class="button" type="submit">复制套餐申请单</button>
-        </div>
-      </form>
-    </div>`);
-
-  const overlay = document.querySelector('#billing-overlay');
-  const form = document.querySelector('#billing-form');
-  const plan = document.querySelector('#billing-plan');
-  const months = document.querySelector('#billing-months');
-  const total = document.querySelector('#billing-total');
-  const updateTotal = () => {
-    total.textContent = `¥${monthlyPrices[plan.value] * Number(months.value)}`;
-  };
-  updateTotal();
-  plan.addEventListener('change', updateTotal);
-  months.addEventListener('change', updateTotal);
-  const close = () => overlay.remove();
-  document.querySelector('#billing-close').onclick = close;
-  document.querySelector('#billing-cancel').onclick = close;
-  overlay.addEventListener('click', event => {
-    if (event.target === overlay) close();
-  });
-
-  form.onsubmit = async event => {
-    event.preventDefault();
-    const price = monthlyPrices[plan.value];
-    const duration = Number(months.value);
-    if (!Object.hasOwn(monthlyPrices, plan.value) || ![1, 3, 6, 12].includes(duration)) return;
-    const request = [
-      '菜签通套餐开通/续费申请',
-      `企业　${String(user.organization).replace(/[\r\n]+/g, ' ')}`,
-      `管理员邮箱：${user.email}`,
-      `套餐：${planNames[plan.value]}`,
-      `时长：${duration} 个月`,
-      `参考金额：¥${price * duration}（¥${price}/月；方案参考价）`,
-      '备注：请先联系确认正式价格和付款方式；此申请不代表已付款。'
-    ].join('\n');
-
+export async function renderBilling(card, user, api, notify) {
+  if (user?.role !== 'owner') return;
+  let version = 0;
+  async function reload() {
+    const ticket = ++version;
+    card.innerHTML = '<p class="card-sub">正在读取订单…</p>';
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(request);
+      const state = await api('/api/billing');
+      if (!card.isConnected || version !== ticket) return;
+      const { orders, subscription: sub, active_plan: active } = state;
+      const pending = orders.find(o => o.status === 'pending');
+      const expiry = sub?.expires_at ? (active === 'trial' ? plans[sub.plan] + ' 已于 ' + time(sub.expires_at) + ' 到期' :
+        '到期时间 ' + time(sub.expires_at)) : '无固定到期时间';
+      card.innerHTML = `
+        <div class="card-head"><div><div class="card-title">套餐与续费</div>
+          <div class="card-sub">当前使用${plans[active]} · ${esc(expiry)}</div></div>
+          ${pending ? '<button class="button secondary" data-cancel>取消待核款申请</button>' :
+          '<button class="button" data-request>申请开通 / 续费</button>'}
+        </div>
+        <div class="billing-plans">${state.catalog.map(p => `
+          <div class="billing-plan"><div class="billing-plan-name">${esc(p.name)}</div>
+          <div class="billing-plan-price">${money(p.unit_fen)} / 月</div>
+          <div class="billing-plan-note">${esc(descriptions[p.id])}</div></div>`).join('')}</div>
+        <div class="billing-disclaimer">两档现有功能相同。到期后回到体验版，保留原有记录和公开标签。所有时间均为北京时间。</div>
+        <div class="bill-history"><strong>最近订单</strong><button class="text-link" data-reload>刷新进度</button></div>
+        ${orders.length ? orders.map(o => `<div class="bill-row">
+          <div><b>${plans[o.plan]} · ${o.months} 个月　${money(o.amount_fen)}</b>
+            <div class="card-sub">${time(o.created_at)}　订单号 <code>${esc(o.id)}</code></div>
+            ${o.service_until ? `<div class="card-sub">本单服务期　${time(o.service_from)} 至 ${time(o.service_until)}</div>` : ''}
+            ${o.reason ? `<p class="review-warning">退回原因　${esc(o.reason)}</p>` : ''}
+          </div>${orderBadge(o.status)}</div>`).join('') : '<p class="card-sub">暂无订单，提交申请后可在这里跟进。</p>'}`;
+      card.querySelector('[data-reload]').onclick = reload;
+      if (pending) {
+        card.querySelector('[data-cancel]').onclick = () => openDialog('取消待核款申请',
+          `<p>${plans[pending.plan]} · ${pending.months} 个月 · ${money(pending.amount_fen)}</p>
+           <p>已线下付款请先联系平台核实。取消申请不会发起退款。</p>`, '确认取消',
+          () => send({action:'cancel', order_id:pending.id}, '已取消申请'), true);
       } else {
-        const textarea = document.createElement('textarea');
-        textarea.value = request;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.select();
-        const copied = document.execCommand('copy');
-        textarea.remove();
-        if (!copied) throw new Error('clipboard unavailable');
+        card.querySelector('[data-request]').onclick = () => requestDialog(user, state, send);
       }
-      close();
-      alert('申请单已复制，请发给项目负责人确认。未扣款。');
-    } catch {
-      prompt('请手动复制申请单并交给项目负责人', request);
+    } catch (err) {
+      if (!card.isConnected || version !== ticket) return;
+      card.innerHTML = `<div class="card-title">套餐与续费</div><p role="alert">${esc(err.message)}</p>
+        <button type="button" class="text-link">重新加载</button>`;
+      card.querySelector('button').onclick = reload;
     }
-  };
+  }
+  async function send(data, message) {
+    await api('/api/billing', 'POST', data);
+    if (!card.isConnected) return;
+    notify(message);
+    await reload();
+  }
+  await reload();
 }

@@ -32,7 +32,7 @@ async function current(req, env) {
   const token = (req.headers.get('Cookie') || '').match(/(?:^|;\s*)fs_session=([^;]+)/)?.[1];
   if (!token) return null;
   const account = await env.DB.prepare(
-    "SELECT u.id,u.email,m.organization_id,m.role,o.name AS organization " +
+    "SELECT u.id,u.email,m.organization_id,m.role,o.name AS organization,s.created_at AS session_created_at " +
     "FROM sessions s JOIN users u ON u.id=s.user_id JOIN memberships m ON m.user_id=u.id " +
     "JOIN organizations o ON o.id=m.organization_id " +
     "WHERE s.token_hash=? AND s.expires_at>? AND u.status='active' AND o.status='active'"
